@@ -87,12 +87,18 @@
     if(!ev.length) h+='<div class="cs-vacio">No hay fechas cargadas para las próximas semanas.</div>';
     else h+='<div class="rb-rank">'+ev.map(function(e){ var dd=m.difDias(hoy,e.fecha), f=m.deIso(e.fecha); return '<div class="rb-fila"><span class="rb-ico">'+(m.ICO[e.tipo]||'📌')+'</span><div class="rb-nom"><b>'+c.esc(e.titulo)+'</b><small class="cs-gris">'+DSEM[f.getDay()]+' '+f.getDate()+' de '+MESES[f.getMonth()]+'</small></div><div class="rb-val"><b>'+(dd<=0?'hoy':dd===1?'mañana':'en '+dd+' días')+'</b></div></div>'; }).join('')+'</div>';
     h+='</div></div>';
+    var F=((c.P.doc||{}).facturas||[]).slice().sort(function(a,b){ return (b.fecha||'')<(a.fecha||'')?-1:1; });
+    h+='<div class="cs-card"><div class="cs-card-h"><div><h3>🧾 Tus pagos a Chulengo</h3><small class="cs-gris">Cada factura que te hizo Chulengo y lo que cubrió</small></div><div class="rb-val"><small>Debés ahora</small><b>'+c.peso(res.tot.m)+'</b></div></div>';
+    if(!F.length) h+='<div class="cs-vacio">Todavía no hay pagos registrados.</div>';
+    else h+='<div class="rb-rank">'+F.slice(0,R.verPagos?99:5).map(function(f){ var u=(f.lineas||[]).reduce(function(a,l){ return a+c.num(l.cant); },0), p=(f.fecha||'').split('-'); return '<div class="rb-fila"><span class="rb-ico">🧾</span><div class="rb-nom"><b>Factura '+c.esc(f.nro||'s/n')+'</b><small class="cs-gris">'+(p.length===3?p[2]+'/'+p[1]+'/'+p[0]:'')+' · '+c.cant(u)+' productos</small></div><div class="rb-val"><b>'+c.peso(c.num(f.monto))+'</b></div></div>'; }).join('')+'</div>'+(F.length>5&&!R.verPagos?'<div style="padding:0 18px 14px"><button type="button" class="cs-link" data-rb="pagos">Ver todos</button></div>':'');
+    h+='</div>';
     return h+'</div>';
   }
 
   document.addEventListener('click', function(e){
     var b=e.target.closest('[data-rb]'); if(!b) return;
     if(b.dataset.rb==='per'){ R.per=b.dataset.v; C().pintar(); }
+    if(b.dataset.rb==='pagos'){ R.verPagos=true; C().pintar(); }
   });
 
   (function(){

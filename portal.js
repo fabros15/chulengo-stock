@@ -59,13 +59,13 @@
   function totalTicket(v){ var u=0,m=0; lineasDe(v).forEach(function(l){ u+=num(l.cant); m+=num(l.cant)*num(l.precio); }); return {u:u,m:m}; }
   function resumen(){
     var por={}, tot={u:0,m:0};
-    items().forEach(function(it){ por[it.id]={vend:0,sinCob:0}; });
+    items().forEach(function(it){ por[it.id]={vend:0,sinCob:0,sinCobM:0}; });
     P.ventas.forEach(function(v){
       if(v.anulada) return;
       lineasDe(v).forEach(function(l){
-        var x = por[l.k] || (por[l.k]={vend:0,sinCob:0}), c=num(l.cant);
+        var x = por[l.k] || (por[l.k]={vend:0,sinCob:0,sinCobM:0}), c=num(l.cant);
         x.vend += c;
-        if(!v.cobrada){ x.sinCob += c; tot.u += c; tot.m += c*num(l.precio); }
+        if(!v.cobrada){ var pe=Math.max(0, c-Math.min(c,num(l.pag))); x.sinCob += pe; x.sinCobM += pe*num(l.precio); tot.u += pe; tot.m += pe*num(l.precio); }
       });
     });
     return { por:por, tot:tot };
@@ -166,7 +166,7 @@
         (V.modo==='cliente'?'<button type="button" class="cs-btn ghost" data-pt="salir-cuenta">Salir</button>':'')+
       '</div></div>'+tabsHtml()+'</header>';
   }
-  var TABS=[['tabla','📦','Stock <em>lo ve Rubén</em>'],['metricas','📊','Métricas'],['produccion','🖨️','Producción'],['altas','📥','Entregas'],['ajustes','⚙️','Productos y acceso']];
+  var TABS=[['tabla','📦','Stock <em>lo ve Rubén</em>'],['metricas','📊','Métricas'],['produccion','🖨️','Producción'],['cobros','💰','Cobros'],['altas','📥','Entregas'],['ajustes','⚙️','Productos y acceso']];
   function tabsHtml(){
     if(!P.doc || (V.modo!=='equipo' && V.modo!=='cliente')) return '';
     var act = V.pantalla==='ticket' ? 'tabla' : V.pantalla;
@@ -194,6 +194,7 @@
     if(V.pantalla==='metricas' && window.ptMetricas) return barra()+window.ptMetricas.html();
     if(V.pantalla==='produccion' && window.ptProduccion) return barra()+window.ptProduccion.html();
     if(V.pantalla==='ajustes' && V.modo==='equipo') return barra()+'<div class="cs-in cs-adm">'+titulo('Productos y acceso','Los productos que ve Rubén, sus precios y fotos, quién puede entrar y el stock contado.')+renderAdmin(P.doc.cliente)+'</div>';
+    if(V.pantalla==='cobros' && V.modo==='equipo' && window.ptCobros) return barra()+window.ptCobros.html();
     if(V.pantalla==='estadisticas' && window.ptRuben) return barra()+window.ptRuben.html();
     if(V.pantalla==='ticket') return barra()+htmlTicket();
     if(V.pantalla==='altas') return barra()+htmlAltas();
@@ -218,7 +219,7 @@
 
     h+='<div class="cs-acciones">'+
       (V.modo==='cliente'?'<button type="button" class="cs-btn primario" data-pt="a-ticket">🧾 Cargar ticket del día</button>':'')+
-      (V.modo==='equipo'?(r.tot.u?'<button type="button" class="cs-btn primario" data-pt="cobrar">💰 Me pagó '+peso(r.tot.m)+'</button>':'')+
+      (V.modo==='equipo'?(r.tot.u?'<button type="button" class="cs-btn primario" data-pt="tab" data-p="cobros">💰 Te debe '+peso(r.tot.m)+' · registrar cobro</button>':'')+
         (pend.length?'<button type="button" class="cs-btn" data-pt="tab" data-p="altas">📥 '+pend.length+' remito'+(pend.length===1?'':'s')+' para dar de alta</button>':'')+'<button type="button" class="cs-btn" data-pt="como-ruben">👁 Ver como Rubén</button>':'')+
       '<button type="button" class="cs-btn ghost" data-pt="excel">⬇ Excel</button>'+
     '</div>';
@@ -227,7 +228,7 @@
     if(!its.length){
       h+='<div class="cs-vacio">No hay productos cargados.'+(V.modo==='equipo'?' Usá <b>⚙️ Productos y acceso → Cargar stock contado</b> o dá de alta un remito.':'')+'</div>';
     } else {
-      var lista=its.map(function(it){ return { it:it, hay:hayDe(it,r), sc:Math.max(0,(r.por[it.id]||{}).sinCob||0) }; })
+      var lista=its.map(function(it){ return { it:it, hay:hayDe(it,r), sc:Math.max(0,(r.por[it.id]||{}).sinCob||0), scM:(r.por[it.id]||{}).sinCobM||0 }; })
         .filter(function(x){ return !q || norm(x.it.nombre).indexOf(q)!==-1; })
         .sort(function(a,b){ return (a.hay>0?0:1)-(b.hay>0?0:1) || a.it.nombre.localeCompare(b.it.nombre); });
       h+='<table class="cs-tabla cs-tabla-stock"><thead><tr><th>Producto</th><th class="n">Precio</th><th class="n">Hay</th><th class="n"><span class="cs-lg">Vendidos sin pagar</span><span class="cs-sm">Sin pagar</span></th></tr></thead><tbody>';
@@ -237,7 +238,7 @@
             '<div><b>'+esc(x.it.nombre)+'</b>'+(num(x.it.sugerido)?'<small>Venta al público '+peso(num(x.it.sugerido))+'</small>':'')+'</div></div></td>'+
           '<td class="n" data-l="Precio">'+(num(x.it.precio)?peso(num(x.it.precio)):'—')+'</td>'+
           '<td class="n hay">'+(x.hay===0?'<span class="cs-cero">Agotado</span>':cant(x.hay))+'</td>'+
-          '<td class="n">'+(x.sc?'<b>'+cant(x.sc)+'</b><small class="blq">'+peso(x.sc*num(x.it.precio))+'</small>':'<span class="cs-gris">—</span>')+'</td></tr>';
+          '<td class="n">'+(x.sc?'<b>'+cant(x.sc)+'</b><small class="blq">'+peso(x.scM)+'</small>':'<span class="cs-gris">—</span>')+'</td></tr>';
       });
       if(!lista.length) h+='<tr><td colspan="4" class="cs-vacio">No hay productos con ese nombre.</td></tr>';
       h+='</tbody></table>';
@@ -256,9 +257,9 @@
         if(m.tipo==='alta'){
           h+='<div class="cs-mov"><span class="cs-tag azul">Entrega</span><div class="cs-mov-t"><b>Remito'+(m.a.fechaRemito?' del '+esc(m.a.fechaRemito):'')+'</b><small>'+esc(m.a.lineas.map(function(l){ return cant(l.cant)+' '+l.nombre; }).join(' · '))+'</small></div><div class="cs-mov-r"><b>+'+cant(m.u)+' u.</b><small>'+fechaCorta(m.d)+'</small></div></div>';
         } else {
-          var v=m.v, puede = !v.cobrada && !v.anulada && V.modo==='cliente' && v.email===emailAct();
-          h+='<div class="cs-mov'+(v.anulada?' anulado':'')+'"><span class="cs-tag '+(v.anulada?'gris">Anulado':v.cobrada?'verde">Pagado':'rojo">Sin pagar')+'</span>'+
-            '<div class="cs-mov-t"><b>Ticket'+(v.dia?' del '+diaTxt(v.dia):'')+'</b><small>'+esc(lineasDe(v).map(function(l){ return cant(l.cant)+' '+l.nombre; }).join(' · '))+'</small></div>'+
+          var v=m.v, parcial=!v.cobrada && lineasDe(v).some(function(l){ return num(l.pag)>0; }), puede = !v.cobrada && !parcial && !v.anulada && V.modo==='cliente' && v.email===emailAct();
+          h+='<div class="cs-mov'+(v.anulada?' anulado':'')+'"><span class="cs-tag '+(v.anulada?'gris">Anulado':v.cobrada?'verde">Pagado':parcial?'amarillo">Pagado en parte':'rojo">Sin pagar')+'</span>'+
+            '<div class="cs-mov-t"><b>Ticket'+(v.dia?' del '+diaTxt(v.dia):'')+(v.factura?' <i class="cs-gris" style="font-style:normal;font-weight:400">· factura '+esc(v.factura)+'</i>':'')+'</b><small>'+esc(lineasDe(v).map(function(l){ return cant(l.cant)+' '+l.nombre+' a '+peso(num(l.precio)); }).join(' · '))+'</small></div>'+
             '<div class="cs-mov-r"><b>−'+cant(m.t.u)+' u. · '+peso(m.t.m)+'</b><small>'+fechaCorta(m.d)+(puede?' · <button type="button" class="cs-link" data-pt="anular" data-id="'+esc(v.id)+'">Anular</button>':'')+'</small></div></div>';
         }
       });
@@ -333,10 +334,10 @@
   }
 
   function descargarExcel(){
-    var r=resumen(), filas=[['Producto','Hay','Vendidos sin pagar','Precio a Chulengo','A pagar']];
+    var r=resumen(), filas=[['Producto','Hay','Vendidos sin pagar','Precio actual','A pagar (a precio del día de venta)']];
     items().filter(function(it){ return !it.oculto; }).forEach(function(it){
       var sc=Math.max(0,(r.por[it.id]||{}).sinCob||0);
-      filas.push([it.nombre, hayDe(it,r), sc, num(it.precio), sc*num(it.precio)]);
+      filas.push([it.nombre, hayDe(it,r), sc, num(it.precio), (r.por[it.id]||{}).sinCobM||0]);
     });
     filas.push(['TOTAL','',r.tot.u,'',r.tot.m]);
     var csv='﻿'+filas.map(function(f){ return f.map(function(c){ c=String(c); return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c; }).join(';'); }).join('\r\n');
@@ -508,6 +509,7 @@
       irA(pp);
       if(pp==='metricas' && window.ptMetricas) window.ptMetricas.entrar();
       if(pp==='produccion' && window.ptProduccion) window.ptProduccion.entrar();
+      if(pp==='cobros' && window.ptCobros) window.ptCobros.entrar();
       return;
     }
     if(acc==='a-ticket'){ if(V.modo!=='cliente' && !V.comoRuben) return; V.ticket={}; V.dia=diaHoy(); irA('ticket'); return; }
@@ -551,7 +553,7 @@
         .catch(function(err){ alert('No se pudo guardar: '+err.message); pintar(); });
       return;
     }
-    if(acc==='cobrar'){
+    if(acc==='cobrar'){ if(V.modo==='equipo') irA('cobros'); return;
       var r=resumen(), pend=P.ventas.filter(function(v){ return !v.cobrada && !v.anulada; });
       if(!confirm('¿Te pagaron '+peso(r.tot.m)+' por '+cant(r.tot.u)+' productos?\n\nLos tickets quedan como pagados y el total vuelve a $ 0.')) return;
       var ref=db().collection('consig_portal').doc(P.pid).collection('ventas'), ps=[];
@@ -769,6 +771,7 @@
       '.cs-tabs button em{font-style:normal;font-size:0.66rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;background:#E7F3EC;color:#2D6A4F;padding:2px 6px;border-radius:99px}'+
       '.cs-tabs .cs-tab-ruben{margin-left:auto;color:#2D6A4F}.cs-tabs .cs-tab-ruben:hover{color:#1B4332}'+
       '.cs-preview{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;background:#FEF3C7;border-bottom:2px solid #F59E0B;color:#78350F;padding:10px 16px;font-size:0.92rem;text-align:center}'+
+      '.cs-tag.amarillo{background:#FEF3C7;color:#92400E}'+
       '.cs-sub{margin:3px 0 0;color:#6B665E;font-size:0.9rem}.cs-titulo{align-items:flex-start}.cs-titulo .cs-btn{margin-top:2px}'+
       '.cs-aviso{background:#FFFBEB;border:1px solid #FDE68A;color:#78350F;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:0.9rem}'+
       '.cs-seg{display:flex;gap:4px;background:#EAE6DF;padding:4px;border-radius:10px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}.cs-seg::-webkit-scrollbar{display:none}'+
