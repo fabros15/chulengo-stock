@@ -201,6 +201,35 @@
     return barra()+htmlTabla();
   }
 
+  // Avisos de Chulengo para Rubén (ej. cambios de precio). Se guardan en P.doc.avisos.
+  // Rubén los cierra con "Entendido" (queda guardado en su dispositivo); vencen solos a los 30 días.
+  function avisosVistos(){ try{ return JSON.parse(localStorage.getItem('pt-avisos-vistos')||'[]'); }catch(_){ return []; } }
+  function avisosActivos(){
+    var ahora=Date.now(), vistos=avisosVistos();
+    return ((P.doc&&P.doc.avisos)||[]).filter(function(a){
+      if(!a || !a.id || (a.hasta && a.hasta<ahora)) return false;
+      if(V.modo==='cliente' && !V.comoRuben && vistos.indexOf(a.id)!==-1) return false;
+      return true;
+    });
+  }
+  function avisosHtml(){
+    var av=avisosActivos(); if(!av.length) return '';
+    var eq = V.modo==='equipo';
+    return av.map(function(a){
+      return '<div class="cs-avisopr"><div class="cs-avisopr-ico">📢</div><div class="cs-avisopr-t">'+
+        (eq?'<small>Aviso que ve Rubén al entrar</small>':'<small>Aviso de Chulengo Estudio · '+esc(diaTxt(new Date(a.fecha).toISOString().slice(0,10)))+'</small>')+
+        '<b>'+esc(a.titulo||'Aviso')+'</b><p>'+esc(a.texto||'')+'</p></div>'+
+        (eq?'<button type="button" class="cs-btn ghost" data-pt="aviso-quitar" data-id="'+esc(a.id)+'">Quitar aviso</button>'
+           :'<button type="button" class="cs-btn primario" data-pt="aviso-ok" data-id="'+esc(a.id)+'">Entendido</button>')+
+      '</div>';
+    }).join('');
+  }
+  function precioCambio(it){
+    var antes=num(it.precioAntes), cuando=num(it.precioCambio);
+    if(!antes || !cuando || antes===num(it.precio) || Date.now()-cuando>30*864e5) return '';
+    return '<small class="cs-precio-ant">antes '+peso(antes)+'</small><small class="cs-precio-tag">'+(num(it.precio)<antes?'▼ bajó':'▲ subió')+'</small>';
+  }
+
   function htmlTabla(){
     var r=resumen(), q=norm(V.filtro), its=items().filter(function(it){ return !it.oculto; }), totHay=0;
     its.forEach(function(it){ totHay+=hayDe(it,r); });
@@ -211,6 +240,7 @@
 
     var h='<div class="cs-in">'+titulo('Stock en '+esc(P.doc.titulo||tituloDe(P.doc.cliente)), V.modo==='equipo'?'Lo que hay ahora en el Candy, lo vendido sin pagar y cada movimiento. Es lo mismo que ve Rubén.':'Lo que hay de cada producto y lo que vendiste sin pagar. Al final del día cargá el ticket.');
     if(V.aviso) h+='<div class="cs-ok">'+esc(V.aviso)+'</div>';
+    h+=avisosHtml();
     h+='<div class="cs-kpis">'+
       '<div class="cs-kpi destacado"><span>Para pagar a Chulengo</span><b>'+peso(r.tot.m)+'</b><small>'+cant(r.tot.u)+' productos vendidos sin pagar</small></div>'+
       '<div class="cs-kpi"><span>Unidades en el Candy</span><b>'+cant(totHay)+'</b><small>'+its.length+' productos</small></div>'+
@@ -236,7 +266,7 @@
         h+='<tr class="'+(x.hay===0?'agotado':'')+'"><td><div class="cs-prod">'+
             (x.it.foto?'<img src="'+esc(x.it.foto)+'" alt="">':'<span class="cs-ico">'+catDe(x.it.nombre).ico+'</span>')+
             '<div><b>'+esc(x.it.nombre)+'</b>'+(num(x.it.sugerido)?'<small>Venta al público '+peso(num(x.it.sugerido))+'</small>':'')+'</div></div></td>'+
-          '<td class="n" data-l="Precio">'+(num(x.it.precio)?peso(num(x.it.precio)):'—')+'</td>'+
+          '<td class="n" data-l="Precio">'+(num(x.it.precio)?peso(num(x.it.precio)):'—')+precioCambio(x.it)+'</td>'+
           '<td class="n hay">'+(x.hay===0?'<span class="cs-cero">Agotado</span>':cant(x.hay))+'</td>'+
           '<td class="n">'+(x.sc?'<b>'+cant(x.sc)+'</b><small class="blq">'+peso(x.scM)+'</small>':'<span class="cs-gris">—</span>')+'</td></tr>';
       });
@@ -517,6 +547,17 @@
     if(acc==='a-produccion'){ if(V.modo!=='equipo') return; irA('produccion'); if(window.ptProduccion) window.ptProduccion.entrar(); return; }
     if(acc==='a-metricas'){ if(V.modo!=='equipo') return; irA('metricas'); if(window.ptMetricas) window.ptMetricas.entrar(); return; }
     if(acc==='ver-movs'){ V.verMovs=true; pintar(); return; }
+    if(acc==='aviso-ok'){
+      if(!V.comoRuben){ var vs=avisosVistos(); if(vs.indexOf(b.dataset.id)===-1) vs.push(b.dataset.id); try{ localStorage.setItem('pt-avisos-vistos', JSON.stringify(vs)); }catch(_){} }
+      pintar(); return;
+    }
+    if(acc==='aviso-quitar'){
+      if(V.modo!=='equipo' || V.comoRuben || !P.pid) return;
+      if(!confirm('¿Quitar este aviso? Rubén deja de verlo.')) return;
+      var resto=((P.doc&&P.doc.avisos)||[]).filter(function(a){ return a.id!==b.dataset.id; });
+      db().collection('consig_portal').doc(P.pid).update({ avisos:resto, actualizado:FV().serverTimestamp() }).catch(function(err){ alert(err.message); });
+      return;
+    }
     if(acc==='ver-todos'){ V.verTodos=true; pintar(); return; }
     if(acc==='rem-abrir'){ V.remAbierto = V.remAbierto===b.dataset.id ? null : b.dataset.id; pintar(); return; }
     if(acc==='crear'){ b.disabled=true; b.textContent='Creando…'; crearTabla(V.cliente).catch(function(err){ alert('No se pudo crear: '+err.message); pintar(); }); return; }
@@ -787,7 +828,7 @@
       '.cs-input{padding:8px 11px;border:1px solid #D9D3C9;border-radius:8px;font:inherit;font-size:0.88rem;background:#fff;color:#1A1814;min-width:0}'+
       '.cs-card-h .cs-input{width:240px}'+
       '.cs-msg{max-width:460px;margin:30px auto;padding:26px 24px}.cs-msg h2{margin:0 0 10px;font-size:1.2rem}.cs-msg p{margin:0 0 16px;color:#3F3A33}'+
-      '.cs-gris{color:#8A8479}.cs-ok{background:#ECFDF5;border:1px solid #A7F3D0;color:#14532D;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-weight:600}'+
+      '.cs-avisopr{display:flex;gap:14px;align-items:center;background:#FFFBEB;border:1px solid #FCD34D;border-left:5px solid #F59E0B;border-radius:12px;padding:14px 16px;margin-bottom:16px}.cs-avisopr-ico{font-size:1.6rem;flex-shrink:0}.cs-avisopr-t{flex:1;min-width:0}.cs-avisopr-t small{display:block;color:#92400E;font-size:0.76rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em}.cs-avisopr-t b{display:block;font-size:1.02rem;margin:2px 0 3px;color:#1C1917}.cs-avisopr-t p{margin:0;color:#44403C;font-size:0.92rem;line-height:1.4}@media(max-width:600px){.cs-avisopr{flex-wrap:wrap}.cs-avisopr .cs-btn{width:100%}}.cs-precio-ant{display:block;color:#8A8479;text-decoration:line-through;font-size:0.76rem}.cs-precio-tag{display:inline-block;background:#DCFCE7;color:#15803D;font-weight:700;font-size:0.7rem;border-radius:99px;padding:1px 7px;margin-top:2px}.cs-gris{color:#8A8479}.cs-ok{background:#ECFDF5;border:1px solid #A7F3D0;color:#14532D;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-weight:600}'+
       '.cs-kpis{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin-bottom:16px}'+
       '.cs-kpi{background:#fff;border:1px solid #E2DDD6;border-radius:12px;padding:14px 16px}.cs-kpi span{display:block;font-size:0.72rem;font-weight:700;color:#8A8479;text-transform:uppercase;letter-spacing:0.04em}'+
       '.cs-kpi b{display:block;font-size:1.55rem;font-weight:800;margin:2px 0}.cs-kpi b.chico{font-size:1.1rem;padding:6px 0}.cs-kpi small{color:#8A8479;font-size:0.8rem}'+
