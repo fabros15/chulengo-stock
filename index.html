@@ -3186,12 +3186,17 @@ function guardarPrefsUsuario(){
   firebase.firestore().collection('usuarios').doc(window.currentUser.uid).set({ filamentosFavoritos: filamentosFavoritos, filamentosPropios: filamentosPropios }, {merge:true}).catch(function(){});
 }
 
+// Mientras el catálogo de filamentos está "en obra" no se arma (ni se bajan sus fotos ni el banner).
+// Para volver a mostrarlo: poner esto en false y sacar el display:none de #filamentos-viejo.
+var CATALOGO_EN_OBRA = true;
+
 var SLIDES = [
   { img: 'banner/banner3.png', tag: 'Servicio', titulo: 'Calculadora de costos 3D', desc: 'Calculá el costo exacto de tu impresión y generá un presupuesto profesional en PDF.', btnTxt: 'Ir a la calculadora', btnColor: '#1A1814', btnAccion: function(){ showPage('calc', document.querySelectorAll('.nav-tab')[1]); } }
 ];
 
 var carruselIdx = 0; var carruselTimer = null;
 function initCarrusel(){
+  if(CATALOGO_EN_OBRA) return;
   var track = document.getElementById('carousel-track'); var dots = document.getElementById('carousel-dots'); if(!track) return;
   track.innerHTML = ''; dots.innerHTML = '';
   var wrap = document.getElementById('carousel-wrap');
@@ -3719,24 +3724,34 @@ var CACHE_KEY='chulengo_stock_v1'; var CACHE_TTL=5*60*1000;
 function procesarDatos(json){
   DATA=json.map(function(row){return{marca:String(row['marca nombre']||''),material:String(row['material nombre']||''),present:String(row['presentacion nombre']||''),color:String(row['color nombre']||''),denom:String(row['denominacion nombre']||''),lista:row['precio_lista']||0,oferta:row['precio_oferta']||0,stock:row['stock']!==undefined?row['stock']:0,img:String(row['imagen']||'')};}).filter(function(d){return d.material||d.denom;});
   FUSE=new Fuse(DATA,{keys:[{name:'denom',weight:2},{name:'marca',weight:1.5},{name:'material',weight:1.5},{name:'color',weight:1}],threshold:0.45,ignoreLocation:true,includeScore:true});
-  populate(); render();
+  if(!CATALOGO_EN_OBRA){ populate(); render(); }
   Object.keys(carrito).forEach(function(id){ document.querySelectorAll('[data-cartid="'+id+'"]').forEach(function(btn){ btn.textContent='✓ '+carrito[id].qty+' en el pedido'; btn.className='btn-agregar en-carrito'; }); });
   var total=0,count=0; Object.keys(carrito).forEach(function(id){count+=carrito[id].qty;total+=precioItem(carrito[id])*carrito[id].qty;});
   var flotante=document.getElementById('carrito-flotante');
   if(flotante){ flotante.className='carrito-flotante'+(count>0?' visible':''); document.getElementById('carrito-count').textContent=count; document.getElementById('carrito-total').textContent=fmtPeso(total); renderCarritoBody(); }
   poblarSelectFilamentos();
   onImpChange();
-  ['search','fil-material','fil-marca','fil-stock'].forEach(function(id){ document.getElementById(id).addEventListener('input',render); });
+  if(!CATALOGO_EN_OBRA && !window._filtrosListos){ window._filtrosListos=true; ['search','fil-material','fil-marca','fil-stock'].forEach(function(id){ document.getElementById(id).addEventListener('input',render); }); }
 }
 
 function poblarSelectFilamentos(){
   var optgroup=document.getElementById('optgroup-filamentos'); if(!optgroup)return;
-  var vistos={}; var opciones=[];
+  // Un solo renglón por material + marca. Si los colores tienen precios distintos, se usa el precio
+  // que más se repite (y si empatan, el más bajo). Se saltean los que no tienen material o marca.
+  var grupos={};
   DATA.forEach(function(d){
     if(!(d.present||'').toLowerCase().includes('kg'))return;
+    var mat=String(d.material||'').trim(), marca=String(d.marca||'').trim();
+    if(!mat || !marca || /^\*?n\/?a$/i.test(mat) || /^\*?n\/?a$/i.test(marca)) return;
     var precio=Number(d.oferta)>0&&Number(d.oferta)!==Number(d.lista)?Number(d.oferta):Number(d.lista); if(!precio)return;
-    var key=d.material+'-'+d.marca+'-'+precio; if(vistos[key])return; vistos[key]=1;
-    opciones.push({label:d.material+' '+d.marca+' — '+fmtPeso(precio)+'/kg',valor:precio,material:d.material,marca:d.marca});
+    var key=(mat+'|'+marca).toLowerCase();
+    var g=grupos[key]||(grupos[key]={material:mat,marca:marca,precios:{}});
+    g.precios[precio]=(g.precios[precio]||0)+1;
+  });
+  var opciones=Object.keys(grupos).map(function(k){
+    var g=grupos[k], ps=Object.keys(g.precios).map(Number).sort(function(a,b){ return (g.precios[b]-g.precios[a]) || (a-b); });
+    var precio=ps[0];
+    return {label:g.material.replace(/\.\s*$/,'')+' '+g.marca+' — '+fmtPeso(precio)+'/kg',valor:precio,material:g.material,marca:g.marca};
   });
   opciones.sort(function(a,b){return a.label.localeCompare(b.label);});
   optgroup.innerHTML='';
@@ -6853,5 +6868,6 @@ document.addEventListener('change', function(e){
 <script src="ruben.js?v=20261118a"></script>
 <script src="produccion.js?v=20261113e"></script>
 <script src="cobros.js?v=20261118b"></script>
+<script src="backup.js?v=20261217a"></script>
 </body>
 </html>
