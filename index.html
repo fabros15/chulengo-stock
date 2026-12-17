@@ -1793,6 +1793,9 @@ function cerrarHerramienta(){
           <button class="user-dropdown-item" onclick="closeDropdown();showPage('cuenta',{classList:{add:function(){},remove:function(){}}});cargarMisPresupuestos()">
             📄 Mis presupuestos
           </button>
+          <button class="user-dropdown-item" onclick="closeDropdown();showPage('cuenta',{classList:{add:function(){},remove:function(){}}});cargarMisPresupuestos();setTimeout(function(){var c=document.getElementById('bk-card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'});},150)">
+            💾 Copia de seguridad
+          </button>
           <div class="user-dropdown-sep"></div>
           <button class="user-dropdown-item danger" onclick="closeDropdown();doLogout()">
             🚪 Cerrar sesión
