@@ -3135,7 +3135,16 @@ var filamentosPropios = [];
 function cargarFavoritosEnSelect(){
   if(!window.currentUser) return;
   firebase.firestore().collection('usuarios').doc(window.currentUser.uid).get()
-    .then(function(doc){ if(!doc.exists) return; var data = doc.data(); filamentosFavoritos = data.filamentosFavoritos || []; filamentosPropios = data.filamentosPropios || []; renderOptgroupFavoritos(); renderOptgroupPropios(); }).catch(function(){});
+    .then(function(doc){ if(!doc.exists) return; var data = doc.data(); filamentosFavoritos = data.filamentosFavoritos || []; filamentosPropios = data.filamentosPropios || []; var sel=document.getElementById('sel-material'), antes=sel&&sel.selectedIndex>0?sel.options[sel.selectedIndex].textContent:''; renderOptgroupFavoritos(); renderOptgroupPropios(); restaurarSelMaterial(antes); }).catch(function(){});
+}
+// Al volver a dibujar favoritos/propios el select perdía la opción elegida (el precio quedaba cargado
+// pero se veía "Seleccioná un filamento"). Esto la vuelve a marcar.
+function restaurarSelMaterial(textoAntes){
+  var sel=document.getElementById('sel-material'); if(!sel) return;
+  var ops=[].slice.call(sel.options);
+  var o = textoAntes ? ops.find(function(x){ return x.textContent===textoAntes; }) : null;
+  if(!o && sel.selectedIndex<=0){ var pf=document.getElementById('precio-fil'), v=pf&&pf.value; if(v) o=ops.find(function(x){ return x.value===String(v); }); }
+  if(o){ o.selected=true; if(typeof actualizarBtnFavorito==='function') actualizarBtnFavorito(); }
 }
 function renderOptgroupFavoritos(){
   var og = document.getElementById('optgroup-favoritos'); if(!og) return; og.innerHTML='';
@@ -3757,9 +3766,11 @@ function poblarSelectFilamentos(){
     return {label:g.material.replace(/\.\s*$/,'')+' '+g.marca+' — '+fmtPeso(precio)+'/kg',valor:precio,material:g.material,marca:g.marca};
   });
   opciones.sort(function(a,b){return a.label.localeCompare(b.label);});
+  var selM=document.getElementById('sel-material'), elegido=selM&&selM.selectedIndex>0?selM.options[selM.selectedIndex].textContent:'';
   optgroup.innerHTML='';
   opciones.forEach(function(op){ var o=document.createElement('option'); o.value=op.valor; o.textContent=op.label; o.dataset.material=op.material; o.dataset.marca=op.marca; optgroup.appendChild(o); });
   var opts=optgroup.querySelectorAll('option');
+  if(elegido){ restaurarSelMaterial(elegido); if(selM.selectedIndex>0){ cargarFavoritosEnSelect(); return; } }
   for(var i=0;i<opts.length;i++){ var txt=opts[i].textContent.toLowerCase(); if(txt.includes('pla') && txt.includes('gst')){ document.getElementById('sel-material').value=opts[i].value; onMatChange(); break; } }
   cargarFavoritosEnSelect();
 }
