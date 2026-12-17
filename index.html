@@ -3771,7 +3771,7 @@ function poblarSelectFilamentos(){
   opciones.forEach(function(op){ var o=document.createElement('option'); o.value=op.valor; o.textContent=op.label; o.dataset.material=op.material; o.dataset.marca=op.marca; optgroup.appendChild(o); });
   var opts=optgroup.querySelectorAll('option');
   if(elegido){ restaurarSelMaterial(elegido); if(selM.selectedIndex>0){ cargarFavoritosEnSelect(); return; } }
-  for(var i=0;i<opts.length;i++){ var txt=opts[i].textContent.toLowerCase(); if(txt.includes('pla') && txt.includes('gst')){ document.getElementById('sel-material').value=opts[i].value; onMatChange(); break; } }
+  for(var i=0;i<opts.length;i++){ var txt=opts[i].textContent.toLowerCase(); if(/^pla gst/.test(txt)){ opts[i].selected=true; onMatChange(); break; } }
   cargarFavoritosEnSelect();
 }
 
